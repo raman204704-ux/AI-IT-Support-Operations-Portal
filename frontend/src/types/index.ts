@@ -29,6 +29,9 @@ export interface Message {
 export interface ConversationSummary {
   id: number;
   title: string;
+  category?: string | null;
+  problem_summary?: string | null;
+  solution_summary?: string | null;
   status: string;
   is_resolved: boolean;
   created_at: string;
@@ -44,6 +47,9 @@ export interface ConversationDetail {
   id: number;
   user_id: number;
   title: string;
+  category?: string | null;
+  problem_summary?: string | null;
+  solution_summary?: string | null;
   status: string;
   is_resolved: boolean;
   resolved_at?: string | null;

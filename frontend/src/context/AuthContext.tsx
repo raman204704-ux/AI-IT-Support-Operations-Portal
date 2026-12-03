@@ -7,7 +7,7 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
-  register: (data: { email: string; password: string; full_name: string; department: string }) => Promise<void>;
+  register: (data: { email: string; password: string; full_name: string; department: string }) => Promise<string>;
   logout: () => void;
 }
 
@@ -47,14 +47,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const register = async (data: { email: string; password: string; full_name: string; department: string }) => {
-    setIsLoading(true);
-    try {
-      // Public registration always creates employee accounts
-      await api.auth.register({ ...data, role: 'employee' });
-      await login(data.email, data.password);
-    } finally {
-      setIsLoading(false);
-    }
+    // Registration creates an employee account only. Authentication remains an explicit login action.
+    const result = await api.auth.register({ ...data, role: 'employee' });
+    return result.message;
   };
 
   const logout = () => {

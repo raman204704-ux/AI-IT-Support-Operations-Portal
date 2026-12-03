@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Bot, Lock, Mail, User, Building, X, AlertCircle } from 'lucide-react';
+import { Bot, Lock, Mail, User, Building, X, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ApiError } from '../services/api';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -15,25 +16,84 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const [fullName, setFullName] = useState('');
   const [department, setDepartment] = useState('Engineering');
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (submitting.current) return;
+    const normalizedEmail = email.trim();
+    if (isRegister) {
+      if (!fullName.trim()) {
+        setError('Please enter your full name.');
+        return;
+      }
+      if (!normalizedEmail) {
+        setError('Please enter your company email address.');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        setError('Enter a valid email address, such as name@company.com.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Your password must be at least 6 characters long.');
+        return;
+      }
+    } else if (!normalizedEmail || !password) {
+      setError('Enter your email address and password to sign in.');
+      return;
+    }
+
+    submitting.current = true;
     setLoading(true);
 
     try {
       if (isRegister) {
-        await register({ email, password, full_name: fullName, department });
+        const message = await register({
+          email: normalizedEmail,
+          password,
+          full_name: fullName.trim(),
+          department: department.trim() || 'General',
+        });
+        setIsRegister(false);
+        setPassword('');
+        setSuccess(message || 'Your account has been created successfully! Please sign in to continue.');
       } else {
-        await login(email, password);
+        await login(normalizedEmail, password);
+        onClose();
       }
-      onClose();
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please check credentials.');
+    } catch (err: unknown) {
+      if (isRegister) {
+        if (err instanceof ApiError && err.status === 409) {
+          setError('This email address is already registered. Try signing in or use a different email.');
+        } else if (err instanceof ApiError && err.status === 422) {
+          const detail = err.message.toLowerCase();
+          if (detail.includes('email')) setError('Enter a valid email address.');
+          else if (detail.includes('password')) setError('Your password must be at least 6 characters long.');
+          else if (detail.includes('name')) setError('Please enter your full name.');
+          else setError('Check that all required information is complete and valid.');
+        } else if (err instanceof ApiError && err.status >= 500) {
+          setError('We couldn’t create your account right now. Please try again shortly.');
+        } else {
+          setError('We couldn’t reach the registration service. Check your connection and try again.');
+        }
+      } else if (err instanceof ApiError && err.status === 401) {
+        setError('The email address or password is incorrect. Please try again.');
+      } else if (err instanceof ApiError && err.status === 403) {
+        setError('This account is currently unavailable. Please contact your administrator.');
+      } else if (err instanceof ApiError && err.status >= 500) {
+        setError('Sign-in is temporarily unavailable. Please try again shortly.');
+      } else {
+        setError('We couldn’t sign you in. Check your connection and try again.');
+      }
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -45,6 +105,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
         {/* Close Button */}
         <button
           onClick={onClose}
+          disabled={loading}
           className="absolute right-4 top-4 text-slate-400 hover:text-slate-100 p-1 rounded-lg transition"
         >
           <X className="h-5 w-5" />
@@ -65,15 +126,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
           </p>
         </div>
 
+        {success && (
+          <div role="status" aria-live="polite" className="mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm flex items-start space-x-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{success}</span>
+          </div>
+        )}
+
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center space-x-2">
+          <div role="alert" aria-live="assertive" className="mb-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center space-x-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {isRegister && (
             <>
               <div>
@@ -84,7 +152,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                     type="text"
                     required
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => { setFullName(e.target.value); setSuccess(null); }}
                     placeholder="e.g. Alex Johnson"
                     className="w-full bg-slate-800/80 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
                   />
@@ -113,7 +181,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                 type="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setSuccess(null); }}
                 placeholder="name@company.com"
                 className="w-full bg-slate-800/80 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
               />
@@ -140,16 +208,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
             disabled={loading}
             className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm transition shadow-lg shadow-indigo-600/30 flex items-center justify-center"
           >
-            {loading ? 'Processing...' : isRegister ? 'Create Account' : 'Sign In'}
+            {loading ? (
+              <span className="flex items-center gap-2">
+                <span className="h-4 w-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                {isRegister ? 'Creating account...' : 'Signing in...'}
+              </span>
+            ) : isRegister ? 'Create Account' : 'Sign In'}
           </button>
         </form>
 
         <div className="mt-4 text-center">
           <button
             type="button"
+            disabled={loading}
             onClick={() => {
               setIsRegister(!isRegister);
               setError(null);
+              setSuccess(null);
             }}
             className="text-xs text-indigo-400 hover:underline"
           >

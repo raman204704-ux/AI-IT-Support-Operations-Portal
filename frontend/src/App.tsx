@@ -7,9 +7,8 @@ import { EmployeeTicketsView } from './components/EmployeeTicketsView';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AdminUsersView } from './components/AdminUsersView';
 import { AdminTicketsView } from './components/AdminTicketsView';
-import { AdminChatsView } from './components/AdminChatsView';
 import { AdminAIMonitorView } from './components/AdminAIMonitorView';
-import { Bot, Ticket, Cpu, Sparkles, ArrowRight } from 'lucide-react';
+import { Bot, Sparkles, ArrowRight } from 'lucide-react';
 
 export default function App() {
   const { user, isLoading } = useAuth();
@@ -74,9 +73,6 @@ export default function App() {
               <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-100 tracking-tight">
                 AI-Powered IT Support
               </h1>
-              <p className="text-base sm:text-lg text-slate-400 leading-relaxed">
-                Empower employees with instant Groq LLM-driven IT troubleshooting and escalate unresolved issues directly to IT support tickets with full chat context.
-              </p>
             </div>
 
             {/* Sign-in Prompt */}
@@ -99,39 +95,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Feature Highlights */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-3xl w-full pt-4 text-left">
-              <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-1.5">
-                <div className="flex items-center space-x-2 text-indigo-400 font-semibold text-xs">
-                  <Bot className="h-4 w-4" />
-                  <span>LangGraph + Groq LLM</span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Classifies IT issues and generates fast, step-by-step troubleshooting guidance via Groq.
-                </p>
-              </div>
-
-              <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-1.5">
-                <div className="flex items-center space-x-2 text-amber-400 font-semibold text-xs">
-                  <Ticket className="h-4 w-4" />
-                  <span>Integrated Ticketing</span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Seamlessly escalates unresolved issues with complete chat history attached for IT staff.
-                </p>
-              </div>
-
-              <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-1.5">
-                <div className="flex items-center space-x-2 text-emerald-400 font-semibold text-xs">
-                  <Cpu className="h-4 w-4" />
-                  <span>IT Admin Panel</span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Django Admin-inspired interface for real-time ticket lifecycle tracking and conversation monitoring.
-                </p>
-              </div>
-            </div>
-
           </div>
         ) : (
           /* Authenticated Views */
@@ -149,7 +112,6 @@ export default function App() {
                 )}
                 {activeTab === 'admin-users' && <AdminUsersView />}
                 {activeTab === 'admin-tickets' && <AdminTicketsView />}
-                {activeTab === 'admin-chats' && <AdminChatsView />}
                 {activeTab === 'admin-ai' && <AdminAIMonitorView />}
               </>
             )}

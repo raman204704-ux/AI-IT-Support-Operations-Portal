@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../services/api';
-import { DashboardStats } from '../types';
+import { DashboardStats, Ticket as SupportTicket } from '../types';
 import {
   Users, MessageSquare, Ticket, Clock, RefreshCw,
   CheckCircle2, ArrowUpRight, Cpu, Activity, TrendingUp,
-  AlertTriangle, User,
+  AlertTriangle, User, Bell, BellRing,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -35,11 +35,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [recentTickets, setRecentTickets] = useState<SupportTicket[]>([]);
+  const [unreadTicketIds, setUnreadTicketIds] = useState<number[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const knownTicketIds = useRef<Set<number> | null>(null);
+  const notificationRequestInFlight = useRef(false);
 
-  useEffect(() => { loadStats(); }, []);
+  useEffect(() => {
+    loadStats();
+    refreshTicketNotifications();
+    const intervalId = window.setInterval(() => {
+      loadStats(false);
+      refreshTicketNotifications();
+    }, 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
-  const loadStats = async () => {
-    setLoading(true);
+  const loadStats = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     setError(null);
     try {
       const data = await api.admin.getDashboardStats();
@@ -47,7 +60,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
     } catch (e: any) {
       setError(e.message ?? 'Failed to load dashboard statistics.');
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
+    }
+  };
+
+  const refreshTicketNotifications = async () => {
+    if (notificationRequestInFlight.current) return;
+    notificationRequestInFlight.current = true;
+    try {
+      const result = await api.admin.getTickets({ page: 1, page_size: 100 });
+      const tickets = [...result.items].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime() || b.id - a.id
+      );
+      setRecentTickets(tickets);
+
+      const storedKnown = localStorage.getItem('it_support_admin_known_ticket_ids');
+      const known = knownTicketIds.current ?? new Set<number>(storedKnown ? JSON.parse(storedKnown) : []);
+      const storedUnread: number[] = JSON.parse(localStorage.getItem('it_support_admin_unread_ticket_ids') || '[]');
+      const incoming = storedKnown === null ? [] : tickets.filter((ticket) => !known.has(ticket.id)).map((ticket) => ticket.id);
+      const nextUnread = Array.from(new Set([...storedUnread, ...incoming]));
+
+      tickets.forEach((ticket) => known.add(ticket.id));
+      knownTicketIds.current = known;
+      localStorage.setItem('it_support_admin_known_ticket_ids', JSON.stringify(Array.from(known).slice(-500)));
+
+      const currentTicketIds = new Set(tickets.map((ticket) => ticket.id));
+      const visibleUnread = nextUnread.filter((id) => currentTicketIds.has(id));
+      setUnreadTicketIds(visibleUnread);
+      localStorage.setItem('it_support_admin_unread_ticket_ids', JSON.stringify(visibleUnread));
+    } catch (e) {
+      console.error('Failed to refresh ticket notifications:', e);
+    } finally {
+      notificationRequestInFlight.current = false;
+    }
+  };
+
+  const handleRefresh = () => {
+    loadStats();
+    refreshTicketNotifications();
+  };
+
+  const toggleNotifications = () => {
+    const opening = !notificationsOpen;
+    setNotificationsOpen(opening);
+    if (opening) {
+      setUnreadTicketIds([]);
+      localStorage.setItem('it_support_admin_unread_ticket_ids', '[]');
     }
   };
 
@@ -67,7 +125,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
           { tab: 'admin-dashboard', icon: Activity, label: 'Overview' },
           { tab: 'admin-users', icon: Users, label: 'User Management' },
           { tab: 'admin-tickets', icon: Ticket, label: 'Ticket Management' },
-          { tab: 'admin-chats', icon: MessageSquare, label: 'Conversations' },
           { tab: 'admin-ai', icon: Cpu, label: 'AI Activity' },
         ].map(({ tab, icon: Icon, label }) => (
           <button
@@ -95,14 +152,86 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
               Real-time overview of users, tickets, conversations, and AI activity.
             </p>
           </div>
-          <button
-            onClick={loadStats}
-            disabled={loading}
-            className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition border border-slate-700"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={toggleNotifications}
+                aria-label={unreadTicketIds.length ? `Ticket notifications, ${unreadTicketIds.length} unread` : 'Ticket notifications'}
+                aria-expanded={notificationsOpen}
+                className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 transition hover:bg-slate-700 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                {unreadTicketIds.length > 0 ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                {unreadTicketIds.length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold leading-none text-white">
+                    {unreadTicketIds.length > 99 ? '99+' : unreadTicketIds.length}
+                  </span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-100">Ticket notifications</h2>
+                      <p className="mt-0.5 text-[11px] text-slate-400">New tickets refresh automatically</p>
+                    </div>
+                    {unreadTicketIds.length > 0 && (
+                      <span className="rounded-full bg-rose-500/15 px-2 py-1 text-[10px] font-semibold text-rose-300">
+                        {unreadTicketIds.length} new
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-h-80 overflow-y-auto">
+                    {recentTickets.length === 0 ? (
+                      <p className="px-4 py-8 text-center text-xs text-slate-400">No tickets to show yet.</p>
+                    ) : (
+                      recentTickets.slice(0, 10).map((ticket) => {
+                        const isUnread = unreadTicketIds.includes(ticket.id);
+                        return (
+                          <button
+                            key={ticket.id}
+                            type="button"
+                            onClick={() => onNavigateTab('admin-tickets')}
+                            className="flex w-full items-start gap-3 border-b border-slate-800/70 px-4 py-3 text-left transition hover:bg-slate-800/70 focus-visible:outline-none focus-visible:bg-slate-800"
+                          >
+                            <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${isUnread ? 'bg-amber-400' : 'bg-slate-700'}`} />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="truncate text-xs font-semibold text-slate-100">{ticket.title}</span>
+                                {isUnread && <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-amber-300">New</span>}
+                              </span>
+                              <span className="mt-1 block truncate text-[10px] text-slate-400">
+                                {ticket.ticket_number} · {ticket.user_name || 'Employee'}
+                              </span>
+                              <span className="mt-1 block text-[10px] text-slate-500">
+                                {new Date(ticket.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('admin-tickets')}
+                    className="w-full bg-slate-800/60 px-4 py-2.5 text-xs font-medium text-amber-300 transition hover:bg-slate-800"
+                  >
+                    Open ticket management
+                  </button>
+                </div>
+              )}
+            </div>
+            <button
+              onClick={handleRefresh}
+              disabled={loading}
+              className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition border border-slate-700"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -129,7 +258,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
               sub: 'All AI chat sessions',
               icon: MessageSquare,
               color: 'indigo',
-              tab: 'admin-chats',
+              tab: 'admin-ai',
             },
             {
               label: 'Open Tickets',

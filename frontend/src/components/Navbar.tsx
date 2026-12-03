@@ -107,17 +107,6 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenL
                   <span>Tickets</span>
                 </button>
                 <button
-                  onClick={() => setActiveTab('admin-chats')}
-                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                    activeTab === 'admin-chats'
-                      ? 'bg-amber-600 text-white shadow-sm'
-                      : 'text-slate-300 hover:text-slate-100 hover:bg-slate-700/50'
-                  }`}
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  <span>Conversations</span>
-                </button>
-                <button
                   onClick={() => setActiveTab('admin-ai')}
                   className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
                     activeTab === 'admin-ai'
@@ -197,7 +186,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenL
             </>
           ) : (
             <>
-              {['admin-dashboard', 'admin-users', 'admin-tickets', 'admin-chats', 'admin-ai'].map((tab) => (
+              {['admin-dashboard', 'admin-users', 'admin-tickets', 'admin-ai'].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
@@ -208,7 +197,6 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenL
                   {tab === 'admin-dashboard' ? 'Dashboard'
                     : tab === 'admin-users' ? 'Users'
                     : tab === 'admin-tickets' ? 'Tickets'
-                    : tab === 'admin-chats' ? 'Conversations'
                     : 'AI Monitor'}
                 </button>
               ))}

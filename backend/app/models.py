@@ -60,6 +60,9 @@ class Conversation(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     title = Column(String(255), default="New IT Support Chat", nullable=False)
+    category = Column(String(100), default="General", nullable=False)
+    problem_summary = Column(Text, nullable=True)
+    solution_summary = Column(Text, nullable=True)
     status = Column(String(50), default=ConversationStatus.ACTIVE.value, nullable=False)
     is_resolved = Column(Boolean, default=False, nullable=False)
     resolved_at = Column(DateTime, nullable=True)
@@ -122,3 +125,23 @@ class Ticket(Base):
     conversation = relationship("Conversation", back_populates="tickets")
     assigned_to = relationship("User", foreign_keys=[assigned_to_admin_id])
     resolved_by = relationship("User", foreign_keys=[resolved_by_admin_id])
+
+
+class KnowledgeBaseEntry(Base):
+    __tablename__ = "knowledge_base_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    problem = Column(Text, nullable=False)
+    category = Column(String(100), default="General", nullable=False)
+    bot_solution = Column(Text, nullable=True)
+    admin_solution = Column(Text, nullable=True)
+    source = Column(String(50), default="chat_resolved", nullable=False)
+    conversation_id = Column(Integer, ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True)
+    ticket_id = Column(Integer, ForeignKey("tickets.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=datetime.datetime.utcnow,
+        onupdate=datetime.datetime.utcnow,
+        nullable=False,
+    )

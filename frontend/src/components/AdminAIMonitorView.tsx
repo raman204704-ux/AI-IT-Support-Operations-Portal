@@ -48,7 +48,6 @@ export const AdminAIMonitorView: React.FC = () => {
           { tab: 'admin-dashboard', label: 'Overview' },
           { tab: 'admin-users', label: 'User Management' },
           { tab: 'admin-tickets', label: 'Ticket Management' },
-          { tab: 'admin-chats', label: 'Conversations' },
           { tab: 'admin-ai', label: 'AI Activity', active: true },
         ].map(({ tab, label, active }) => (
           <button key={tab}
@@ -118,16 +117,15 @@ export const AdminAIMonitorView: React.FC = () => {
                   <th className="px-4 py-3 text-left text-slate-400 font-semibold">Response ID</th>
                   <th className="px-4 py-3 text-left text-slate-400 font-semibold">Employee</th>
                   <th className="px-4 py-3 text-left text-slate-400 font-semibold">Category</th>
-                  <th className="px-4 py-3 text-left text-slate-400 font-semibold">AI Model</th>
                   <th className="px-4 py-3 text-left text-slate-400 font-semibold">Ticket?</th>
                   <th className="px-4 py-3 text-left text-slate-400 font-semibold">Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {loading ? (
-                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">Loading AI activity...</td></tr>
+                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">Loading AI activity...</td></tr>
                 ) : items.length === 0 ? (
-                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">No AI responses found.</td></tr>
+                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">No AI responses found.</td></tr>
                 ) : items.map(item => (
                   <tr key={item.id}
                     onClick={() => setSelected(item)}
@@ -148,7 +146,6 @@ export const AdminAIMonitorView: React.FC = () => {
                         <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-800 text-slate-300 border border-slate-700">{item.category}</span>
                       ) : <span className="text-slate-600">—</span>}
                     </td>
-                    <td className="px-4 py-3 text-slate-400 text-[10px] font-mono">{item.ai_model ?? '—'}</td>
                     <td className="px-4 py-3">
                       {item.suggest_ticket ? (
                         <span className="flex items-center space-x-1 text-amber-400 text-[10px] font-semibold">

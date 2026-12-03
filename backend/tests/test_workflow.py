@@ -16,6 +16,65 @@ def test_query_category_classification():
     assert process_query_node({"query": "Need to install Slack"})["category"] == "Software Installation"
 
 
+def test_message_intent_and_recommended_vs_attempted_steps():
+    assert process_query_node({"query": "Hi!"})["issue_intent"] == "greeting"
+    assert process_query_node({"query": "How are you?"})["issue_intent"] == "general_conversation"
+    assert process_query_node({"query": "It's working now."})["resolution_status"] == "resolved"
+    assert process_query_node({"query": "Please create a ticket"})["issue_intent"] == "ticket_request"
+
+    state = process_query_node({
+        "query": "I tried that, but the VPN still fails.",
+        "history": [
+            {"sender": "user", "content": "GlobalProtect VPN won't connect"},
+            {"sender": "assistant", "content": "1. Check whether the regular internet connection works."},
+        ],
+    })
+    assert state["recommended_steps"] == ["Check whether the regular internet connection works."]
+    assert state["attempted_steps"] == ["I tried that, but the VPN still fails."]
+
+
+def test_contextual_offline_triage_for_ten_it_scenarios(monkeypatch):
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "mock-no-key")
+    scenarios = [
+        ("VPN", "GlobalProtect VPN fails with authentication failed"),
+        ("Network", "My laptop connects to Wi-Fi but cannot open websites"),
+        ("Email / Outlook", "Outlook is not receiving new emails"),
+        ("Access & Permissions", "Login failure: SSO says access denied"),
+        ("Software Installation", "The Slack installer fails with error 1603"),
+        ("Hardware & Printers", "The printer is online but print jobs stay queued"),
+        ("Software Installation", "Teams crashes when I join a meeting"),
+        ("Access & Permissions", "I get a permission error opening the finance folder"),
+        ("Performance", "My laptop is slow all the time"),
+        ("Network", "The office network is down for everyone"),
+    ]
+
+    responses = []
+    for expected_category, query in scenarios:
+        state = process_query_node({"query": query, "history": []})
+        assert state["category"] == expected_category
+        result = generate_response_node({"query": query, "history": [], **state})
+        assert len(result["response_content"]) > 50
+        assert "restart the affected application" not in result["response_content"].lower()
+        responses.append(result["response_content"])
+
+    assert len(set(responses)) == len(scenarios)
+
+
+def test_follow_up_uses_previous_context_and_attempts(monkeypatch):
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "mock-no-key")
+    history = [
+        {"sender": "user", "content": "GlobalProtect VPN will not connect"},
+        {"sender": "assistant", "content": "1. Confirm the internet works before connecting. What error appears?"},
+        {"sender": "user", "content": "It says authentication failed. My password works in the company portal."},
+    ]
+    state = process_query_node({"query": "Still fails after that", "history": history})
+    result = generate_response_node({"query": "Still fails after that", "history": history, **state})
+    assert state["category"] == "VPN"
+    assert "confirm the internet works" in " ".join(state["recommended_steps"]).lower()
+    assert state["attempted_steps"] == []
+    assert "Since your credentials appear correct" in result["response_content"]
+
+
 def test_groq_llm_invocation_when_key_present(monkeypatch):
     monkeypatch.setattr(settings, "GROQ_API_KEY", "gsk_test_key_123")
     monkeypatch.setattr(settings, "GROQ_MODEL", "llama-3.1-8b-instant")
@@ -43,7 +102,7 @@ def test_groq_llm_invocation_when_key_present(monkeypatch):
     call_kwargs = mock_client.chat.completions.create.call_args.kwargs
     assert call_kwargs["model"] == "llama-3.1-8b-instant"
     assert "ipconfig /flushdns" in result["response_content"]
-    assert result["suggest_ticket"] is True
+    assert result["suggest_ticket"] is False
 
 
 def test_langgraph_workflow_execution():

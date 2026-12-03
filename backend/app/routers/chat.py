@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User, Conversation, Message, ConversationStatus
+from app.models import User, Conversation, Message, ConversationStatus, KnowledgeBaseEntry
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -91,7 +91,7 @@ def send_chat_message(
         message_id=final_state.get("saved_message_id", 0),
         content=final_state.get("response_content", ""),
         troubleshooting_steps=final_state.get("troubleshooting_steps"),
-        suggest_ticket=True,
+        suggest_ticket=final_state.get("suggest_ticket", False),
     )
 
 
@@ -124,6 +124,31 @@ def submit_solution_feedback(
         conv.is_resolved = True
         conv.status = ConversationStatus.RESOLVED.value
         conv.resolved_at = datetime.datetime.utcnow()
+
+        # Save actual problem + chatbot solution to Knowledge Base
+        problem_text = (conv.problem_summary or conv.title or "").strip()
+        bot_sol = (conv.solution_summary or "").strip()
+        if problem_text and bot_sol:
+            existing_kb = (
+                db.query(KnowledgeBaseEntry)
+                .filter(KnowledgeBaseEntry.conversation_id == conv.id)
+                .first()
+            )
+            if existing_kb:
+                existing_kb.problem = problem_text
+                existing_kb.category = conv.category or "General"
+                existing_kb.bot_solution = bot_sol
+            else:
+                db.add(
+                    KnowledgeBaseEntry(
+                        problem=problem_text,
+                        category=conv.category or "General",
+                        bot_solution=bot_sol,
+                        source="chat_resolved",
+                        conversation_id=conv.id,
+                    )
+                )
+
         db.commit()
         return {
             "success": True,
@@ -161,6 +186,9 @@ def get_user_conversations(
             ConversationSummary(
                 id=c.id,
                 title=c.title,
+                category=c.category,
+                problem_summary=c.problem_summary,
+                solution_summary=c.solution_summary,
                 status=c.status,
                 is_resolved=c.is_resolved,
                 created_at=c.created_at,
@@ -200,6 +228,9 @@ def get_conversation_detail(
         id=conv.id,
         user_id=conv.user_id,
         title=conv.title,
+        category=conv.category,
+        problem_summary=conv.problem_summary,
+        solution_summary=conv.solution_summary,
         status=conv.status,
         is_resolved=conv.is_resolved,
         created_at=conv.created_at,
@@ -233,7 +264,7 @@ def create_new_conversation(
         is_resolved=conv.is_resolved,
         created_at=conv.created_at,
         updated_at=conv.updated_at,
-        messages=[],
+        messages=conv.messages,
         user_name=current_user.full_name,
         user_email=current_user.email,
     )

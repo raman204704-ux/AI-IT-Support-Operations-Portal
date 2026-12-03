@@ -40,6 +40,11 @@ class UserResponse(UserBase):
     model_config = {"from_attributes": True}
 
 
+class RegistrationResponse(BaseModel):
+    message: str
+    user: UserResponse
+
+
 class Token(BaseModel):
     access_token: str
     token_type: str
@@ -92,6 +97,7 @@ class BulkActionRequest(BaseModel):
 class ChatRequest(BaseModel):
     conversation_id: Optional[int] = None
     message: str = Field(min_length=1)
+    history: Optional[List[dict]] = None
 
 
 class ChatResponse(BaseModel):
@@ -124,6 +130,9 @@ class MessageResponse(BaseModel):
 class ConversationSummary(BaseModel):
     id: int
     title: str
+    category: Optional[str] = "General"
+    problem_summary: Optional[str] = None
+    solution_summary: Optional[str] = None
     status: str
     is_resolved: bool
     created_at: datetime.datetime
@@ -141,6 +150,9 @@ class ConversationDetail(BaseModel):
     id: int
     user_id: int
     title: str
+    category: Optional[str] = "General"
+    problem_summary: Optional[str] = None
+    solution_summary: Optional[str] = None
     status: str
     is_resolved: bool
     resolved_at: Optional[datetime.datetime] = None
@@ -246,3 +258,18 @@ class DashboardStatsResponse(BaseModel):
     total_ai_responses: int = 0
     active_users: int = 0
     recent_activity: List[RecentActivityItem] = []
+
+
+class KnowledgeBaseEntryResponse(BaseModel):
+    id: int
+    problem: str
+    category: str
+    bot_solution: Optional[str] = None
+    admin_solution: Optional[str] = None
+    source: str
+    conversation_id: Optional[int] = None
+    ticket_id: Optional[int] = None
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
+
+    model_config = {"from_attributes": True}

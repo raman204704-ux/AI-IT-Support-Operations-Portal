@@ -34,7 +34,7 @@ def test_auth_and_chat_flow():
     data = chat_res.json()
     assert "conversation_id" in data
     assert len(data["content"]) > 10
-    assert data["suggest_ticket"] is True
+    assert data["suggest_ticket"] is False
     assert "sources" not in data
     conv_id = data["conversation_id"]
 

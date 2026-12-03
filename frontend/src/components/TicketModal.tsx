@@ -8,6 +8,7 @@ interface TicketModalProps {
   conversationId?: number;
   initialTitle?: string;
   initialDescription?: string;
+  initialCategory?: string;
   onTicketCreated?: (ticket: any) => void;
 }
 
@@ -17,11 +18,12 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   conversationId,
   initialTitle = '',
   initialDescription = '',
+  initialCategory = 'General',
   onTicketCreated,
 }) => {
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
-  const [category, setCategory] = useState('Network');
+  const [category, setCategory] = useState(initialCategory);
   const [priority, setPriority] = useState('MEDIUM');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,8 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   useEffect(() => {
     if (initialTitle) setTitle(initialTitle);
     if (initialDescription) setDescription(initialDescription);
-  }, [initialTitle, initialDescription]);
+    if (initialCategory) setCategory(initialCategory);
+  }, [initialTitle, initialDescription, initialCategory]);
 
   if (!isOpen) return null;
 
@@ -80,8 +83,8 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           </div>
           <div>
             <h3 className="text-lg font-bold text-slate-100">Raise IT Support Ticket</h3>
-            <p className="text-xs text-slate-400">
-              Escalate to the IT Help Desk with full conversation history
+              <p className="text-xs text-slate-400">
+              Review the issue details and conversation history before submitting
             </p>
           </div>
         </div>
@@ -135,6 +138,8 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                   <option value="Access & Permissions">Access & Passwords</option>
                   <option value="Hardware & Printers">Hardware & Printers</option>
                   <option value="Software Installation">Software Installation</option>
+                  <option value="Operating System">Operating System</option>
+                  <option value="Performance">Computer Performance</option>
                   <option value="General">Other / General</option>
                 </select>
               </div>

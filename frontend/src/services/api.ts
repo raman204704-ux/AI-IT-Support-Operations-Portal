@@ -11,6 +11,13 @@ import {
 
 const API_BASE = '/api/v1';
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 function getHeaders(isJson = true): HeadersInit {
   const token = localStorage.getItem('it_support_token');
   const headers: Record<string, string> = {};
@@ -32,7 +39,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
         errMsg = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
       }
     } catch {}
-    throw new Error(errMsg);
+    throw new ApiError(errMsg, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json();
@@ -49,7 +56,7 @@ export const api = {
       });
       return handleResponse(res);
     },
-    async register(data: { email: string; password: string; full_name: string; department: string; role: string }): Promise<User> {
+    async register(data: { email: string; password: string; full_name: string; department: string; role: string }): Promise<{ message: string; user: User }> {
       const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

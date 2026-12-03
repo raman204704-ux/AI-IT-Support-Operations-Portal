@@ -14,6 +14,7 @@ from app.models import (
     Conversation,
     ConversationStatus,
     Message,
+    KnowledgeBaseEntry,
 )
 from app.schemas import (
     DashboardStatsResponse,
@@ -32,6 +33,7 @@ from app.schemas import (
     BulkActionRequest,
     AIActivityItem,
     PaginatedResponse,
+    KnowledgeBaseEntryResponse,
 )
 from app.auth import require_admin, get_password_hash
 
@@ -542,6 +544,48 @@ def update_ticket(
         t.assigned_to_admin_id = ticket_update.assigned_to_admin_id
 
     t.updated_at = datetime.datetime.utcnow()
+
+    # Save/update Knowledge Base when a ticket is resolved with resolution notes
+    if t.status == TicketStatus.RESOLVED.value and t.resolution_notes and t.resolution_notes.strip():
+        linked_conv = (
+            db.query(Conversation).filter(Conversation.id == t.conversation_id).first()
+            if t.conversation_id
+            else None
+        )
+        problem_text = (
+            linked_conv.problem_summary
+            if linked_conv and linked_conv.problem_summary
+            else f"{t.title}\n{t.description}".strip()
+        )
+        bot_sol = linked_conv.solution_summary if linked_conv else None
+        existing_kb = db.query(KnowledgeBaseEntry).filter(KnowledgeBaseEntry.ticket_id == t.id).first()
+        if not existing_kb and t.conversation_id:
+            existing_kb = (
+                db.query(KnowledgeBaseEntry)
+                .filter(KnowledgeBaseEntry.conversation_id == t.conversation_id)
+                .first()
+            )
+        if existing_kb:
+            existing_kb.problem = problem_text
+            existing_kb.category = t.category or "General"
+            existing_kb.admin_solution = t.resolution_notes.strip()
+            if bot_sol and not existing_kb.bot_solution:
+                existing_kb.bot_solution = bot_sol
+            existing_kb.source = "ticket_resolved"
+            existing_kb.ticket_id = t.id
+        else:
+            db.add(
+                KnowledgeBaseEntry(
+                    problem=problem_text,
+                    category=t.category or "General",
+                    bot_solution=bot_sol,
+                    admin_solution=t.resolution_notes.strip(),
+                    source="ticket_resolved",
+                    conversation_id=t.conversation_id,
+                    ticket_id=t.id,
+                )
+            )
+
     db.commit()
     db.refresh(t)
     return _ticket_to_response(t)
@@ -639,6 +683,61 @@ def get_ai_activity(
         page_size=page_size,
         total_pages=max(1, (total + page_size - 1) // page_size),
     )
+
+
+# =============================================================
+# 6. Knowledge Base (Problem + Chatbot Solution + Admin Solution)
+# =============================================================
+@router.get("/kb", response_model=PaginatedResponse[KnowledgeBaseEntryResponse])
+def list_kb_entries(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    category: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Lists Knowledge Base entries (actual problem, chatbot solution, admin solution)."""
+    q = db.query(KnowledgeBaseEntry)
+    if category and category != "ALL":
+        q = q.filter(KnowledgeBaseEntry.category == category)
+    if search:
+        term = f"%{search}%"
+        q = q.filter(
+            or_(
+                KnowledgeBaseEntry.problem.ilike(term),
+                KnowledgeBaseEntry.bot_solution.ilike(term),
+                KnowledgeBaseEntry.admin_solution.ilike(term),
+            )
+        )
+
+    total = q.count()
+    items = (
+        q.order_by(KnowledgeBaseEntry.updated_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return PaginatedResponse(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=max(1, (total + page_size - 1) // page_size),
+    )
+
+
+@router.delete("/kb/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_kb_entry(
+    entry_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    entry = db.query(KnowledgeBaseEntry).filter(KnowledgeBaseEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Knowledge base entry not found.")
+    db.delete(entry)
+    db.commit()
 
 
 # =============================================================

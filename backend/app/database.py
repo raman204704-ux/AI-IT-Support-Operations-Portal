@@ -38,6 +38,20 @@ def get_db():
 
 
 def init_db():
+    from sqlalchemy import inspect, text
     from app import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+
+    # Safely add new summary columns to existing conversations table if upgrading
+    inspector = inspect(engine)
+    if "conversations" in inspector.get_table_names():
+        existing_cols = {col["name"] for col in inspector.get_columns("conversations")}
+        with engine.begin() as conn:
+            if "category" not in existing_cols:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN category VARCHAR(100) NOT NULL DEFAULT 'General'"))
+            if "problem_summary" not in existing_cols:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN problem_summary TEXT"))
+            if "solution_summary" not in existing_cols:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN solution_summary TEXT"))
+
     logger.info("Database tables initialized successfully.")

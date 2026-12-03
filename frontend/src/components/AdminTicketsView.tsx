@@ -166,7 +166,6 @@ export const AdminTicketsView: React.FC = () => {
           { tab: 'admin-dashboard', label: 'Overview' },
           { tab: 'admin-users', label: 'User Management' },
           { tab: 'admin-tickets', label: 'Ticket Management', active: true },
-          { tab: 'admin-chats', label: 'Conversations' },
           { tab: 'admin-ai', label: 'AI Activity' },
         ].map(({ tab, label, active }) => (
           <button key={tab}

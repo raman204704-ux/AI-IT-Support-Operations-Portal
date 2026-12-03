@@ -31,6 +31,7 @@ export const ChatView: React.FC<ChatViewProps> = () => {
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [ticketInitialTitle, setTicketInitialTitle] = useState('');
   const [ticketInitialDesc, setTicketInitialDesc] = useState('');
+  const [ticketInitialCategory, setTicketInitialCategory] = useState('General');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -149,17 +150,52 @@ export const ChatView: React.FC<ChatViewProps> = () => {
         await loadConversationDetail(activeConversationId);
         await loadConversations();
       } else {
-        // Unresolved -> Open Ticket Form
-        const lastUserMsg = activeConversation?.messages
-          .filter((m) => m.sender === 'user')
-          .slice(-1)[0]?.content || 'IT Problem Unresolved';
-
-        setTicketInitialTitle(activeConversation?.title || 'IT Support Assistance Required');
-        setTicketInitialDesc(`Issue reported: "${lastUserMsg}". AI troubleshooting steps were tried but the issue persists.`);
-        setTicketModalOpen(true);
+        setFeedbackSuccess("Thanks for confirming. Tell me what happened and I’ll choose the next check.");
       }
     } catch (err: any) {
       alert("Failed to record feedback: " + err.message);
+    }
+  };
+
+  const openTicketWithContext = () => {
+    const messages = activeConversation?.messages || [];
+    const employeeMessages = messages.filter((message) => message.sender === 'user');
+    const assistantMessages = messages.filter((message) => message.sender === 'assistant');
+    const compact = (text: string, limit: number) => {
+      const normalized = text.replace(/\s+/g, ' ').trim();
+      return `${normalized.slice(0, limit)}${normalized.length > limit ? '…' : ''}`;
+    };
+    const category = [...messages].reverse().find((message) => message.category)?.category || 'General';
+    const issue = compact(employeeMessages[0]?.content || activeConversation?.title || 'IT issue reported in chat', 320);
+    const employeeUpdates = employeeMessages.slice(1).slice(-4);
+    const guidance = assistantMessages[assistantMessages.length - 1]?.content;
+    const summary = [
+      `Reported issue: ${issue}`,
+      `Category: ${category}`,
+      employeeUpdates.length > 0
+        ? `Employee updates: ${employeeUpdates.map((message) => compact(message.content, 240)).join(' | ')}`
+        : 'Employee updates: No follow-up details provided yet.',
+      guidance
+        ? `Latest assistant guidance (not confirmed as completed): ${compact(guidance, 360)}`
+        : '',
+      'Business impact / urgency: Please add details if relevant.',
+    ].filter(Boolean).join('\n\n');
+    setTicketInitialCategory(category);
+    setTicketInitialTitle(activeConversation?.title || 'IT Support Assistance Required');
+    setTicketInitialDesc(summary);
+    setTicketModalOpen(true);
+  };
+
+  const handleQuickReply = async (action: 'resolved' | 'continue' | 'other') => {
+    if (action === 'resolved') {
+      await handleFeedback(true);
+    } else if (action === 'continue') {
+      setFeedbackSuccess(null);
+      await handleSendMessage("That didn't work. Please use what we've already tried and suggest the next diagnostic check.");
+    } else {
+      setFeedbackSuccess(null);
+      setInputText('Something else happened: ');
+      window.setTimeout(() => document.querySelector<HTMLInputElement>('#chat-message-input')?.focus(), 0);
     }
   };
 
@@ -258,11 +294,7 @@ export const ChatView: React.FC<ChatViewProps> = () => {
 
           {activeConversationId && (
             <button
-              onClick={() => {
-                setTicketInitialTitle(activeConversation?.title || 'IT Support Ticket');
-                setTicketInitialDesc('Manual escalation from chat session #' + activeConversationId);
-                setTicketModalOpen(true);
-              }}
+              onClick={openTicketWithContext}
               className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-medium transition"
             >
               <Ticket className="h-3.5 w-3.5" />
@@ -326,11 +358,42 @@ export const ChatView: React.FC<ChatViewProps> = () => {
                         : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-bl-sm shadow-lg'
                     }`}
                   >
-                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                    <div className="whitespace-pre-wrap break-words">
+                      {msg.content.split('\n').map((line, lineIndex) => {
+                        const trimmed = line.trim();
+                        const isNumbered = /^\d+[.)]\s+/.test(trimmed);
+                        const isHeading = /^\*\*[^*].*\*\*$/.test(trimmed);
+                        const lineContent = isHeading
+                          ? trimmed.slice(2, -2)
+                          : isNumbered
+                            ? trimmed.replace(/^\d+[.)]\s+/, '')
+                            : trimmed;
+                        return (
+                          <div
+                            key={lineIndex}
+                            className={`${isNumbered ? 'ml-4 list-item list-decimal' : ''} ${isHeading ? 'font-semibold text-slate-100 mt-2' : ''} ${/^```/.test(trimmed) ? 'font-mono text-xs bg-slate-950 rounded px-2 py-1' : ''}`}
+                          >
+                            {lineContent.replace(/\*\*(.*?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1') || '\u00a0'}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
 
+                  {!isUser && msg.suggest_ticket && !activeConversation?.is_resolved && (
+                    <div className="ticket-escalation max-w-xl rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+                      <p>Review the ticket details and conversation history before submitting to IT.</p>
+                      <button
+                        onClick={openTicketWithContext}
+                        className="ticket-escalation-button mt-2 rounded-lg bg-amber-500/20 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/30"
+                      >
+                        Review support ticket
+                      </button>
+                    </div>
+                  )}
+
                   {/* Feedback Card (Shown on the last assistant message) */}
-                  {!isUser && isLastMessage && (
+                  {!isUser && isLastMessage && !activeConversation?.is_resolved && (
                     <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 max-w-xl w-full mt-2 space-y-2.5">
                       <div className="text-xs font-semibold text-slate-300 flex items-center space-x-2">
                         <ShieldCheck className="h-4 w-4 text-indigo-400" />
@@ -343,21 +406,28 @@ export const ChatView: React.FC<ChatViewProps> = () => {
                           <span>{feedbackSuccess}</span>
                         </div>
                       ) : (
-                        <div className="flex items-center space-x-3 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
-                            onClick={() => handleFeedback(true)}
+                            onClick={() => handleQuickReply('resolved')}
                             className="flex items-center space-x-1.5 py-1.5 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Yes, problem solved</span>
+                            <span>This worked</span>
                           </button>
 
                           <button
-                            onClick={() => handleFeedback(false)}
-                            className="flex items-center space-x-1.5 py-1.5 px-3 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-medium transition"
+                            onClick={() => handleQuickReply('continue')}
+                            className="flex items-center space-x-1.5 py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition"
                           >
                             <XCircle className="h-3.5 w-3.5" />
-                            <span>No, problem still exists</span>
+                            <span>Still not working</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleQuickReply('other')}
+                            className="py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-medium transition"
+                          >
+                            Something else happened
                           </button>
                         </div>
                       )}
@@ -394,7 +464,8 @@ export const ChatView: React.FC<ChatViewProps> = () => {
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Describe your IT issue (e.g. My laptop is connected to Wi-Fi, but internet is not working)..."
+              id="chat-message-input"
+              placeholder="Tell me what happened or share the exact error..."
               disabled={loading}
               className="flex-1 bg-slate-800/90 border border-slate-700/80 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
             />
@@ -418,6 +489,7 @@ export const ChatView: React.FC<ChatViewProps> = () => {
         conversationId={activeConversationId || undefined}
         initialTitle={ticketInitialTitle}
         initialDescription={ticketInitialDesc}
+        initialCategory={ticketInitialCategory}
         onTicketCreated={() => {
           if (activeConversationId) {
             loadConversationDetail(activeConversationId);
